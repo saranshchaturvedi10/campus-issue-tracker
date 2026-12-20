@@ -151,3 +151,18 @@ def test_invalid_status_filter(client):
     alice = register_and_login(client, "alice")
     response = client.get("/tickets?status=banana", headers=alice)
     assert response.status_code == 400
+
+def test_home_page_is_served(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Campus Issue Tracker" in response.text
+
+
+def test_admin_cannot_create_ticket(client):
+    register_and_login(client, "boss")
+    make_admin("boss")
+    admin = register_and_login(client, "boss")
+    response = client.post(
+        "/tickets", json={"title": "x", "description": "y"}, headers=admin
+    )
+    assert response.status_code == 403

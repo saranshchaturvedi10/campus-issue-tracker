@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campus Issue Tracker</title>
+<style>
+  :root {
+    --bg: #f3f5fb; --card: #ffffff; --text: #1f2937; --muted: #6b7280;
+    --primary: #4f46e5; --primary-dark: #4338ca; --border: #e5e7eb;
+    --open-bg: #fef3c7; --open-fg: #92400e;
+    --prog-bg: #dbeafe; --prog-fg: #1e40af;
+    --done-bg: #dcfce7; --done-fg: #166534;
+    --danger: #dc2626; --shadow: 0 4px 20px rgba(15, 23, 42, 0.07);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --muted: #94a3b8;
+      --border: #334155; --shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+      --open-bg: #78350f; --open-fg: #fde68a;
+      --prog-bg: #1e3a8a; --prog-fg: #bfdbfe;
+      --done-bg: #14532d; --done-fg: #bbf7d0;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+  }
+  .hidden { display: none !important; }
+  .container { max-width: 760px; margin: 0 auto; padding: 24px 16px 60px; }
+  header.top {
+    background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff;
+    padding: 18px 16px;
+  }
+  header.top .inner {
+    max-width: 760px; margin: 0 auto; display: flex;
+    align-items: center; justify-content: space-between; gap: 12px;
+  }
+  header.top h1 { font-size: 1.15rem; margin: 0; }
+  .user-box { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; }
+  .role-pill {
+    background: rgba(255,255,255,0.2); padding: 2px 10px;
+    border-radius: 999px; font-size: 0.75rem; text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 22px; box-shadow: var(--shadow);
+    margin-bottom: 20px;
+  }
+  .card h2 { margin: 0 0 14px; font-size: 1.05rem; }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin: 12px 0 4px; }
+  input, textarea, select {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+    border-radius: 10px; background: var(--bg); color: var(--text);
+    font: inherit;
+  }
+  input:focus, textarea:focus, select:focus {
+    outline: 2px solid var(--primary); outline-offset: 0; border-color: transparent;
+  }
+  textarea { resize: vertical; min-height: 80px; }
+  button {
+    font: inherit; cursor: pointer; border: none; border-radius: 10px;
+    padding: 10px 18px; background: var(--primary); color: #fff; font-weight: 600;
+    transition: background 0.15s, transform 0.05s;
+  }
+  button:hover { background: var(--primary-dark); }
+  button:active { transform: scale(0.98); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.ghost {
+    background: rgba(255,255,255,0.15); color: #fff; padding: 6px 14px; font-size: 0.85rem;
+  }
+  button.ghost:hover { background: rgba(255,255,255,0.28); }
+  button.secondary {
+    background: transparent; color: var(--text); border: 1px solid var(--border);
+  }
+  button.secondary:hover { background: var(--bg); }
+  .full { width: 100%; margin-top: 18px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 8px; background: var(--bg); padding: 4px; border-radius: 12px; }
+  .tabs button { flex: 1; background: transparent; color: var(--muted); }
+  .tabs button.active { background: var(--card); color: var(--primary); box-shadow: var(--shadow); }
+  .auth-wrap { max-width: 420px; margin: 40px auto 0; }
+  .auth-wrap .intro { text-align: center; margin-bottom: 20px; }
+  .auth-wrap .intro h2 { margin: 0 0 4px; font-size: 1.5rem; }
+  .auth-wrap .intro p { margin: 0; color: var(--muted); }
+  .filters { display: grid; grid-template-columns: 1fr 160px; gap: 10px; margin-bottom: 14px; }
+  .ticket {
+    border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+    margin-bottom: 10px; background: var(--card);
+  }
+  .ticket-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .ticket h3 { margin: 0; font-size: 1rem; }
+  .ticket p { margin: 6px 0 0; color: var(--muted); font-size: 0.92rem; white-space: pre-wrap; word-break: break-word; }
+  .meta { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.8rem; color: var(--muted); }
+  .badge { padding: 3px 11px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+  .badge.open { background: var(--open-bg); color: var(--open-fg); }
+  .badge.in_progress { background: var(--prog-bg); color: var(--prog-fg); }
+  .badge.closed { background: var(--done-bg); color: var(--done-fg); }
+  .status-select { width: auto; padding: 5px 8px; font-size: 0.82rem; }
+  .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; color: var(--muted); font-size: 0.88rem; }
+  .pager button { padding: 7px 14px; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 0; }
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: #111827; color: #fff; padding: 12px 20px; border-radius: 12px;
+    opacity: 0; pointer-events: none; transition: all 0.25s; z-index: 10;
+    box-shadow: var(--shadow); max-width: 90%;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.error { background: var(--danger); }
+  @media (max-width: 520px) { .filters { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="inner">
+    <h1>🛠️ Campus Issue Tracker</h1>
+    <div class="user-box hidden" id="userBox">
+      <span id="userName"></span>
+      <span class="role-pill" id="userRole"></span>
+      <button class="ghost" id="logoutBtn">Log out</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- Login / Register -->
+  <section id="authView" class="auth-wrap">
+    <div class="intro">
+      <h2>Welcome</h2>
+      <p>Report and track campus issues in one place.</p>
+    </div>
+    <div class="card">
+      <div class="tabs">
+        <button id="tabLogin" class="active" type="button">Log in</button>
+        <button id="tabRegister" type="button">Register</button>
+      </div>
+      <label for="username">Username</label>
+      <input id="username" autocomplete="username" placeholder="e.g. student1">
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" placeholder="At least 6 characters">
+      <button class="full" id="authBtn">Log in</button>
+    </div>
+  </section>
+
+  <!-- App -->
+  <section id="appView" class="hidden">
+    <div class="card" id="createCard">
+      <h2>Report a new issue</h2>
+      <label for="title">Title</label>
+      <input id="title" placeholder="e.g. WiFi not working">
+      <label for="description">Description</label>
+      <textarea id="description" placeholder="Where is it and what's wrong?"></textarea>
+      <button class="full" id="createBtn">Submit issue</button>
+    </div>
+
+    <div class="card">
+      <h2 id="listTitle">Your issues</h2>
+      <div class="filters">
+        <input id="search" placeholder="Search title or description…">
+        <select id="statusFilter">
+          <option value="">All statuses</option>
+          <option value="open">Open</option>
+          <option value="in_progress">In progress</option>
+          <option value="closed">Closed</option>
+        </select>
+      </div>
+      <div id="ticketList"></div>
+      <div class="pager">
+        <button class="secondary" id="prevBtn">← Previous</button>
+        <span id="pageInfo"></span>
+        <button class="secondary" id="nextBtn">Next →</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+
+<script>
+  const PAGE_SIZE = 5;
+  const STATUS_LABELS = { open: "Open", in_progress: "In progress", closed: "Closed" };
+  let token = localStorage.getItem("token");
+  let me = null;
+  let page = 1;
+  let totalTickets = 0;
+  let mode = "login";
+  let searchTimer = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  // Escape user text before putting it in HTML (prevents XSS)
+  function esc(text) {
+    const div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  function toast(message, isError = false) {
+    const t = $("toast");
+    t.textContent = message;
+    t.className = "show" + (isError ? " error" : "");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => (t.className = ""), 3000);
+  }
+
+  async function api(path, options = {}) {
+    const headers = options.headers || {};
+    if (token) headers["Authorization"] = "Bearer " + token;
+    const res = await fetch(path, { ...options, headers });
+    let data = null;
+    try { data = await res.json(); } catch (e) {}
+    if (res.status === 401 && token) {
+      logout();
+      throw new Error("Session expired. Please log in again.");
+    }
+    if (!res.ok) {
+      let msg = "Something went wrong";
+      if (data && typeof data.detail === "string") msg = data.detail;
+      else if (data && Array.isArray(data.detail)) msg = data.detail.map((d) => d.msg).join(", ");
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  // ---------- Auth ----------
+  function setMode(newMode) {
+    mode = newMode;
+    $("tabLogin").classList.toggle("active", mode === "login");
+    $("tabRegister").classList.toggle("active", mode === "register");
+    $("authBtn").textContent = mode === "login" ? "Log in" : "Create account";
+  }
+
+  async function submitAuth() {
+    const username = $("username").value.trim();
+    const password = $("password").value;
+    if (!username || !password) return toast("Enter a username and password", true);
+    $("authBtn").disabled = true;
+    try {
+      if (mode === "register") {
+        await api("/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        toast("Account created. Logging you in…");
+      }
+      const data = await api("/login", {
+        method: "POST",
+        body: new URLSearchParams({ username, password }),
+      });
+      token = data.access_token;
+      localStorage.setItem("token", token);
+      $("password").value = "";
+      await startApp();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      $("authBtn").disabled = false;
+    }
+  }
+
+  function logout() {
+    token = null;
+    me = null;
+    localStorage.removeItem("token");
+    $("appView").classList.add("hidden");
+    $("userBox").classList.add("hidden");
+    $("authView").classList.remove("hidden");
+  }
+
+  async function startApp() {
+    me = await api("/me");
+    $("userName").textContent = me.username;
+    $("userRole").textContent = me.role;
+    $("userBox").classList.remove("hidden");
+    $("authView").classList.add("hidden");
+    $("appView").classList.remove("hidden");
+    $("listTitle").textContent = me.role === "admin" ? "All issues" : "Your issues";
+    $("createCard").classList.toggle("hidden", me.role === "admin");
+    page = 1;
+    await loadTickets();
+  }
+
+  // ---------- Tickets ----------
+  async function loadTickets() {
+    const params = new URLSearchParams({ page, page_size: PAGE_SIZE });
+    const search = $("search").value.trim();
+    const status = $("statusFilter").value;
+    if (search) params.set("search", search);
+    if (status) params.set("status", status);
+    try {
+      const data = await api("/tickets?" + params.toString());
+      totalTickets = data.total;
+      renderTickets(data.tickets);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  function renderTickets(tickets) {
+    const list = $("ticketList");
+    if (tickets.length === 0) {
+      list.innerHTML = '<div class="empty">No issues found.</div>';
+    } else {
+      list.innerHTML = tickets.map((t) => {
+        const control = me.role === "admin"
+          ? `<select class="status-select" data-id="${t.id}">
+               ${Object.entries(STATUS_LABELS).map(([value, label]) =>
+                 `<option value="${value}" ${t.status === value ? "selected" : ""}>${label}</option>`
+               ).join("")}
+             </select>`
+          : "";
+        return `
+          <div class="ticket">
+            <div class="ticket-head">
+              <h3>${esc(t.title)}</h3>
+              <span class="badge ${t.status}">${STATUS_LABELS[t.status] || esc(t.status)}</span>
+            </div>
+            <p>${esc(t.description)}</p>
+            <div class="meta">
+              <span>#${t.id}${me.role === "admin" ? " · user " + t.owner_id : ""}</span>
+              ${control}
+            </div>
+          </div>`;
+      }).join("");
+    }
+    const pages = Math.max(1, Math.ceil(totalTickets / PAGE_SIZE));
+    $("pageInfo").textContent = `Page ${page} of ${pages} · ${totalTickets} total`;
+    $("prevBtn").disabled = page <= 1;
+    $("nextBtn").disabled = page >= pages;
+  }
+
+  async function createTicket() {
+    const title = $("title").value.trim();
+    const description = $("description").value.trim();
+    if (!title || !description) return toast("Fill in both title and description", true);
+    $("createBtn").disabled = true;
+    try {
+      await api("/tickets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, description }),
+      });
+      $("title").value = "";
+      $("description").value = "";
+      toast("Issue submitted");
+      page = 1;
+      await loadTickets();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      $("createBtn").disabled = false;
+    }
+  }
+
+  async function changeStatus(id, status) {
+    try {
+      await api(`/tickets/${id}/status`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      toast(`Ticket #${id} marked ${STATUS_LABELS[status]}`);
+      await loadTickets();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  // ---------- Events ----------
+  $("tabLogin").onclick = () => setMode("login");
+  $("tabRegister").onclick = () => setMode("register");
+  $("authBtn").onclick = submitAuth;
+  $("password").addEventListener("keydown", (e) => { if (e.key === "Enter") submitAuth(); });
+  $("logoutBtn").onclick = logout;
+  $("createBtn").onclick = createTicket;
+  $("statusFilter").onchange = () => { page = 1; loadTickets(); };
+  $("search").oninput = () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { page = 1; loadTickets(); }, 300);
+  };
+  $("prevBtn").onclick = () => { if (page > 1) { page--; loadTickets(); } };
+  $("nextBtn").onclick = () => { page++; loadTickets(); };
+  $("ticketList").addEventListener("change", (e) => {
+    if (e.target.matches(".status-select")) {
+      changeStatus(e.target.dataset.id, e.target.value);
+    }
+  });
+
+  // ---------- Start ----------
+  if (token) startApp().catch(() => logout());
+</script>
+</body>
+</html>

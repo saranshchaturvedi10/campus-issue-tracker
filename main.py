@@ -1,15 +1,20 @@
+import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import bcrypt
 import jwt
 from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 
 app = FastAPI()
 DB_NAME = "tickets.db"
-SECRET_KEY = "change-this-secret-later"  # later we move this to an environment variable
+SECRET_KEY = os.environ.get(
+    "SECRET_KEY", "dev-only-secret-key-do-not-use-in-production-123456"
+)
 ALGORITHM = "HS256"
 TOKEN_MINUTES = 60
 
@@ -106,25 +111,27 @@ def require_admin(user: dict = Depends(get_current_user)):
 
 
 # ---------- Routes ----------
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def home():
-    return {"message": "Campus Issue Tracker is running"}
+    return FileResponse(Path(__file__).parent / "index.html")
 
 
 @app.post("/register")
 def register(data: RegisterData):
+    admin_username = os.environ.get("ADMIN_USERNAME")
+    role = "admin" if admin_username and data.username == admin_username else "student"
     conn = get_connection()
     try:
         conn.execute(
-            "INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'student')",
-            (data.username, hash_password(data.password)),
+            "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+            (data.username, hash_password(data.password), role),
         )
         conn.commit()
     except sqlite3.IntegrityError:
         conn.close()
         raise HTTPException(status_code=400, detail="Username already taken")
     conn.close()
-    return {"message": "Account created", "username": data.username, "role": "student"}
+    return {"message": "Account created", "username": data.username, "role": role}
 
 
 @app.post("/login")
@@ -146,6 +153,8 @@ def me(user: dict = Depends(get_current_user)):
 
 @app.post("/tickets")
 def create_ticket(ticket: Ticket, user: dict = Depends(get_current_user)):
+    if user["role"] == "admin":
+        raise HTTPException(status_code=403, detail="Admins cannot report issues")
     conn = get_connection()
     cursor = conn.execute(
         "INSERT INTO tickets (title, description, owner_id) VALUES (?, ?, ?)",
@@ -231,3 +240,14 @@ def update_status(
     row = conn.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
     conn.close()
     return dict(row)
+
+
+
+def test_admin_cannot_create_ticket(client):
+    register_and_login(client, "boss")
+    make_admin("boss")
+    admin = register_and_login(client, "boss")
+    response = client.post(
+        "/tickets", json={"title": "x", "description": "y"}, headers=admin
+    )
+    assert response.status_code == 403
