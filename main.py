@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 
@@ -160,16 +160,46 @@ def create_ticket(ticket: Ticket, user: dict = Depends(get_current_user)):
 
 
 @app.get("/tickets")
-def list_tickets(user: dict = Depends(get_current_user)):
+def list_tickets(
+    status: str | None = None,
+    search: str | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=50),
+    user: dict = Depends(get_current_user),
+):
+    conditions = []
+    params = []
+
+    if user["role"] != "admin":
+        conditions.append("owner_id = ?")
+        params.append(user["id"])
+    if status is not None:
+        if status not in ("open", "in_progress", "closed"):
+            raise HTTPException(status_code=400, detail="Invalid status")
+        conditions.append("status = ?")
+        params.append(status)
+    if search:
+        conditions.append("(title LIKE ? OR description LIKE ?)")
+        params.extend([f"%{search}%", f"%{search}%"])
+
+    where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+
     conn = get_connection()
-    if user["role"] == "admin":
-        rows = conn.execute("SELECT * FROM tickets").fetchall()
-    else:
-        rows = conn.execute(
-            "SELECT * FROM tickets WHERE owner_id = ?", (user["id"],)
-        ).fetchall()
+    total = conn.execute(
+        f"SELECT COUNT(*) FROM tickets {where}", params
+    ).fetchone()[0]
+    rows = conn.execute(
+        f"SELECT * FROM tickets {where} ORDER BY id DESC LIMIT ? OFFSET ?",
+        params + [page_size, (page - 1) * page_size],
+    ).fetchall()
     conn.close()
-    return [dict(r) for r in rows]
+
+    return {
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "tickets": [dict(r) for r in rows],
+    }
 
 
 @app.get("/tickets/{ticket_id}")

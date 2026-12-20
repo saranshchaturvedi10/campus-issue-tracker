@@ -26,6 +26,12 @@ def make_admin(username):
     conn.close()
 
 
+def create_ticket(client, headers, title, description="details"):
+    return client.post(
+        "/tickets", json={"title": title, "description": description}, headers=headers
+    ).json()
+
+
 def test_register_success(client):
     response = client.post(
         "/register", json={"username": "alice", "password": "secret123"}
@@ -59,7 +65,7 @@ def test_student_can_create_and_see_own_ticket(client):
         "/tickets", json={"title": "WiFi", "description": "Library"}, headers=headers
     )
     assert created.status_code == 200
-    tickets = client.get("/tickets", headers=headers).json()
+    tickets = client.get("/tickets", headers=headers).json()["tickets"]
     assert len(tickets) == 1
     assert tickets[0]["title"] == "WiFi"
 
@@ -72,7 +78,7 @@ def test_student_cannot_see_other_students_ticket(client):
     ).json()
     response = client.get(f"/tickets/{ticket['id']}", headers=bob)
     assert response.status_code == 403
-    assert client.get("/tickets", headers=bob).json() == []
+    assert client.get("/tickets", headers=bob).json()["tickets"] == []
 
 
 def test_student_cannot_change_status(client):
@@ -99,10 +105,49 @@ def test_admin_can_change_status_and_see_all(client):
     )
     assert response.status_code == 200
     assert response.json()["status"] == "closed"
-    assert len(client.get("/tickets", headers=admin).json()) == 1
+    assert len(client.get("/tickets", headers=admin).json()["tickets"]) == 1
 
 
 def test_missing_ticket_returns_404(client):
     headers = register_and_login(client, "alice")
     response = client.get("/tickets/999", headers=headers)
     assert response.status_code == 404
+
+
+def test_filter_by_status(client):
+    alice = register_and_login(client, "alice")
+    register_and_login(client, "boss")
+    make_admin("boss")
+    admin = register_and_login(client, "boss")
+    t1 = create_ticket(client, alice, "WiFi down")
+    create_ticket(client, alice, "Projector broken")
+    client.put(f"/tickets/{t1['id']}/status", json={"status": "closed"}, headers=admin)
+    result = client.get("/tickets?status=closed", headers=alice).json()
+    assert result["total"] == 1
+    assert result["tickets"][0]["title"] == "WiFi down"
+
+
+def test_search_by_keyword(client):
+    alice = register_and_login(client, "alice")
+    create_ticket(client, alice, "WiFi down")
+    create_ticket(client, alice, "Projector broken")
+    result = client.get("/tickets?search=projector", headers=alice).json()
+    assert result["total"] == 1
+    assert result["tickets"][0]["title"] == "Projector broken"
+
+
+def test_pagination(client):
+    alice = register_and_login(client, "alice")
+    for i in range(5):
+        create_ticket(client, alice, f"Issue {i}")
+    page1 = client.get("/tickets?page=1&page_size=2", headers=alice).json()
+    page3 = client.get("/tickets?page=3&page_size=2", headers=alice).json()
+    assert page1["total"] == 5
+    assert len(page1["tickets"]) == 2
+    assert len(page3["tickets"]) == 1
+
+
+def test_invalid_status_filter(client):
+    alice = register_and_login(client, "alice")
+    response = client.get("/tickets?status=banana", headers=alice)
+    assert response.status_code == 400
